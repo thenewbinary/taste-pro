@@ -24,7 +24,7 @@ Standard static extraction captures colors and typography, but misses how a site
 └── build/<slug>/       # optional 1:1 or adapted implementation built from the canvas + hybrid inputs
 ```
 
-Prerequisites: Node 18+, Chromium/Chrome (local visible window via CDP — never headless for QA), `ffmpeg`, and `rea-video` (with VLM enabled via `REA_VLM_BASE_URL` + `REA_VLM_MODEL` + `REA_VLM_API_KEY` / `OPENAI_API_KEY`).
+Prerequisites: Node 18+, Chromium/Chrome (local visible window via CDP — never headless for QA), `ffmpeg`, and [`rea-video`](https://github.com/JuneYaooo/rea-video) (`pip install "rea-video[ocr] @ git+https://github.com/JuneYaooo/rea-video"`, with VLM enabled via `REA_VLM_BASE_URL` + `REA_VLM_MODEL` + `REA_VLM_API_KEY` / `OPENAI_API_KEY`).
 
 ---
 

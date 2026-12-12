@@ -12,7 +12,13 @@ A hybrid design-system & scroll-choreography extraction skill for AI coding agen
 ## Install
 
 ```bash
+# 1. Install the /taste-pro skill
 npx skills add thenewbinary/taste-pro
+
+# 2. Install the required rea-video CLI (https://github.com/JuneYaooo/rea-video)
+pip install "rea-video[ocr] @ git+https://github.com/JuneYaooo/rea-video"
+# (or with pipx on Homebrew / externally-managed Python:)
+# pipx install "rea-video[ocr] @ git+https://github.com/JuneYaooo/rea-video"
 ```
 
 Or clone directly into your agent skills directory (`~/.agents/skills/taste-pro`).
@@ -65,4 +71,5 @@ python3 scripts/stitch-sheet.py \
 
 Licensed under the [MIT License](LICENSE).
 
-`canvas/canvas.js`, `canvas/index.html`, and `scripts/measure.mjs` are adapted from `extract-taste` in [ibelick/skills](https://github.com/ibelick/skills) (MIT License).
+- `canvas/canvas.js`, `canvas/index.html`, and `scripts/measure.mjs` are adapted from `extract-taste` in [ibelick/skills](https://github.com/ibelick/skills) (MIT License).
+- Stage 2 video shot decomposition uses [JuneYaooo/rea-video](https://github.com/JuneYaooo/rea-video).
