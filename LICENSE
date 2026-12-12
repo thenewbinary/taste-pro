@@ -19,10 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
----
-
-Upstream Attribution:
-`canvas/canvas.js`, `canvas/index.html`, and `scripts/measure.mjs` are adapted
-from `extract-taste` in https://github.com/ibelick/skills, also licensed under
-the MIT License.
