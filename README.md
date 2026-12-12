@@ -2,12 +2,19 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-A hybrid design-system & scroll-choreography extraction skill for AI coding agents (Antigravity, Codex, Claude Code).
+AI coding agents excel at summarizing UI design. But asking them to recreate layouts and animations pixel-by-pixel, scroll-by-scroll can be hit or miss. With one pass using Chrome CDP, give AI coding agents accurate design, animation and layout information about any website with
+`/taste-pro`
+to recreate websites as faithfully as possible instead of just “close enough”.
 
 `/taste-pro` fuses three complementary signals in **one Chrome CDP capture pass**:
 1. **Static Computed Tokens** — exact palette shares, webfonts, type scale, hover states, desktop & mobile slices
 2. **Full Scroll-Video Decomposition (`/rea-video --vlm`)** — 30 fps human-speed scroll recording → VLM shot timeline, rhythm, visual beats, non-DOM video/3D/canvas motion
 3. **Live DOM & Scroll Telemetry** — 23+ `scrollY` checkpoints, exact section geometry, sticky/fixed pin windows, CSS/SVG `transform`/`opacity`/`stroke-dashoffset` curves, and detected runtime engines (`GSAP`, `ScrollTrigger`, `Lenis`, `Swiper`, `Webflow`)
+
+Even on GPT-6.3-Astra, no signal is sufficient alone, static tokens can score up to 28.8%, video signals up to 39.0%, and DOM telemetry up to 79.7% (with 10 canvas overlaps).
+
+Video signals can’t recognize accurate colors or pixel positions. Static signals can’t understand motion. DOM signals miss timing, and events that occur outside of the DOM (e.g. motion in video or canvas).
+Combining all signals, our hybrid method is able to achieve 59/59 (100%) match rate with 0 canvas overlap from the very first attempt.
 
 ## Install
 
@@ -25,7 +32,8 @@ Or clone directly into your agent skills directory (`~/.agents/skills/taste-pro`
 
 ## Benchmark Results (First-Shot Accuracy, Zero Repair Passes)
 
-Tested across three animation-heavy production sites (**Odyssée**, **two26.studio**, **Cyera**) on an identical 59-check live Chrome rubric (32 geometry ±2 px checks, 9 exact typography checks, 18 live pointer/scroll interaction checks):
+I tested all methods in isolation and in combination against animation-heavy sites from real-world productions: Odyssée, two26.studio, Cyera.
+I used my personal rubric in live Chrome with 59 checks in common across all sites: 32 related to geometry (±2px tolerance), 9 related to typography and 18 related to interactions (scrolling and pointer).
 
 | Extraction Method | Model | Odyssée | two26 | Cyera | Geometry | Typography | Interaction | Canvas Overlaps | Total (First-Shot) |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -39,7 +47,8 @@ Tested across three animation-heavy production sites (**Odyssée**, **two26.stud
 
 ## Quickstart
 
-Prerequisites: Node 18+, Chrome/Chromium, `ffmpeg`, and `rea-video` (with VLM enabled via `REA_VLM_BASE_URL` + `REA_VLM_MODEL` + `REA_VLM_API_KEY` or `OPENAI_API_KEY`).
+Make sure you have Node 18+ installed as well as Chrome or Chromium and ffmpeg
+Install rea-video and make sure that the VLM is enabled. The environment variables REA_VLM_BASE_URL, REA_VLM_MODEL and REA_VLM_API_KEY (or OPENAI_API_KEY) must be set
 
 ```bash
 # 1. Single-session hybrid capture (static + 30fps scroll.mp4 + 23-checkpoint DOM telemetry)
@@ -69,7 +78,7 @@ python3 scripts/stitch-sheet.py \
 
 ## Credits & License
 
-Licensed under the [MIT License](LICENSE).
+The source code of this project is available under the MIT License, see LICENSE for more information.
 
 - `canvas/canvas.js`, `canvas/index.html`, and `scripts/measure.mjs` are adapted from `extract-taste` in [ibelick/skills](https://github.com/ibelick/skills) (MIT License).
 - Stage 2 video shot decomposition uses [JuneYaooo/rea-video](https://github.com/JuneYaooo/rea-video).
