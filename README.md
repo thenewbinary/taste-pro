@@ -8,11 +8,13 @@ to recreate websites as faithfully as possible instead of just “close enough�
 
 ## Side by Side
 
-![The same page built four ways: extract-taste, with rea-video, with page measurements, and Taste Pro](docs/four-way.webp)
+![The original site next to the same page built four ways: extract-taste, with rea-video, with page measurements, and /taste-pro](docs/side-by-side.webp)
 
-This is just one page constructed in 4 ways by GPT-6.3 Astra. The second panel is extract-taste with rea-video. The third panel is extract-taste with page measurements and no video. Taste Pro uses both rea-video and page measurements.
+Column one is the original site. The other four columns are the same page, built four ways by GPT-6.3 Astra.
 
-Those panels were run previously, and the briefs for panel two and Taste Pro had information about this site. The other two did not.
+Third column is extract-taste + rea-video. Fourth is extract-taste + page measurements, but no video. /taste-pro uses both rea-video and page measurements.
+
+The rea-video and /taste-pro versions got info on this site in their briefs. The other two versions got none.
 
 Each of these four designs uses two26’s images, fonts and text; the design is by two26.
 
