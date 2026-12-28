@@ -7,7 +7,8 @@
  *   2. 30fps human-speed bidirectional smooth scroll recording (down + back up -> inputs/video/scroll.mp4)
  *   3. Bidirectional live DOM & scroll telemetry with down-vs-up header comparison
  *      (sections-map.json, dom-flow.json, dom-flow-summary.json, keyframes/sec-01..08.png)
- *   4. Whole-page hover telemetry run cleanly after scroll capture (hover-telemetry.json)
+ *   4. Whole-page hover telemetry run cleanly after scroll capture
+ *      (hover-telemetry.json array + hover-summary.json summary/skipped items)
  *
  * Usage:
  *   node capture-hybrid.mjs <url> <out-dir> [--viewport 1440x800] [--checkpoints 23] [--scroll-seconds 32] [--port 9240]
@@ -587,6 +588,24 @@ async function main() {
     const pins = [...pinMap.values()].filter((p) => p.samples >= 2);
     const headerComparison = buildHeaderComparison(checkpoints);
 
+    // Run whole-page hover probe cleanly AFTER scroll capture so scroll video is undisturbed
+    console.log('[3/4] Running whole-page hover probe (after scroll capture)...');
+    const hoverTelemetry = await probeWholePageHovers((method, params) => cdp.send(method, params), {
+      minHoverWaitMs: 110,
+      maxWaitMs: 350,
+    });
+    const hoverSummary = {
+      url: hoverTelemetry.url,
+      viewport: hoverTelemetry.viewport,
+      ...hoverTelemetry.summary,
+      skippedItems: hoverTelemetry.skipped,
+    };
+
+    // Preserve hover-telemetry.json as a top-level array for backwards compatibility;
+    // emit explicit found/hovered/skipped + skippedItems in hover-summary.json and dom-flow*.json
+    fs.writeFileSync(path.join(telemetryDir, 'hover-telemetry.json'), JSON.stringify(hoverTelemetry.hovered, null, 2));
+    fs.writeFileSync(path.join(telemetryDir, 'hover-summary.json'), JSON.stringify(hoverSummary, null, 2));
+
     const domFlow = {
       url: cfg.url,
       pageHeight: meta.pageHeight,
@@ -599,6 +618,7 @@ async function main() {
       derived: {
         pins: { sampled: pins },
         headerComparison,
+        hoverSummary,
       },
     };
     const domFlowSummary = {
@@ -609,6 +629,7 @@ async function main() {
       downCheckpointCount: domFlow.downCheckpointCount,
       upCheckpointCount: domFlow.upCheckpointCount,
       headerComparison,
+      hoverSummary,
       headerTimeline: checkpoints.map((c) => ({ direction: c.direction, scrollY: c.scrollY, ...(c.header || {}) })),
       stickyOrFixedElements: pins.map((p) => ({ selector: p.selector, pos: p.pos, scrollRange: [p.startY, p.endY] })),
     };
@@ -619,14 +640,6 @@ async function main() {
       `Scroll telemetry: ${domFlow.downCheckpointCount} down + ${domFlow.upCheckpointCount} up checkpoints; ` +
       `header behavior=${headerComparison.behavior} (diffs=${headerComparison.diffCheckpointCount}/${headerComparison.comparedCheckpoints})`,
     );
-
-    // Run whole-page hover probe cleanly AFTER scroll capture so scroll video is undisturbed
-    console.log('[3/4] Running whole-page hover probe (after scroll capture)...');
-    const hoverTelemetry = await probeWholePageHovers((method, params) => cdp.send(method, params), {
-      minHoverWaitMs: 110,
-      maxWaitMs: 350,
-    });
-    fs.writeFileSync(path.join(telemetryDir, 'hover-telemetry.json'), JSON.stringify(hoverTelemetry, null, 2));
     const hs = hoverTelemetry.summary;
     const skipStr = Object.entries(hs.skippedByReason).map(([k, v]) => `${k}=${v}`).join(', ');
     console.log(`Hover telemetry: found=${hs.found}, hovered=${hs.hovered}, skipped=${hs.skipped}${skipStr ? ` (${skipStr})` : ''}, changed=${hs.changedCount}, revealed=${hs.revealedCount}`);

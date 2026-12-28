@@ -8,7 +8,7 @@ When `/rea-video --vlm` observations and live DOM telemetry describe the same se
    - Exact section `y` offsets, heights, grid columns, and container widths (`±1 px`).
    - Exact computed typography (`font-family`, `font-weight`, `font-size`, `line-height`, `letter-spacing`).
    - Exact sticky/fixed pin `scrollY` start and end windows, bidirectional `down` vs `up` header timeline, and structured `headerComparison` diffs (hide-on-scroll-down / reappear-on-scroll-up, `height`, `transform`, `opacity`, `visibility`, `rect`).
-   - Exact whole-page rest-vs-hovered CSS & SVG endpoints (`color`, `bg`, `border`, `boxShadow`, `transform`, `opacity`, `stroke`, `stroke-width`, `stroke-dashoffset`), hover-revealed elements, and explicit `found`/`hovered`/`skipped` counts with per-item skip reasons (`inputs/static/hover-states.json`, `inputs/telemetry/hover-telemetry.json`).
+   - Exact whole-page rest-vs-hovered CSS & SVG endpoints (`color`, `bg`, `border`, `boxShadow`, `transform`, `opacity`, `stroke`, `stroke-width`, `stroke-dashoffset`), hover-revealed descendant/sibling/ARIA-referenced elements, and explicit `found`/`hovered`/`skipped` counts with per-item `skippedItems` reasons (`inputs/static/hover-states.json`, `inputs/telemetry/hover-telemetry.json` array, `inputs/telemetry/hover-summary.json`, and `hoverSummary` in `dom-flow*.json`).
    - Exact detected runtime engines (`GSAP`, `ScrollTrigger`, `Lenis`, `Swiper`, `Webflow`).
 
 2. **Visual composition & non-DOM motion belong to `/rea-video --vlm` (`inputs/video/rea-video/`):**

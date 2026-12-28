@@ -255,20 +255,59 @@ function digestMarkdown(d) {
   ].join('\n')
 }
 
-// A consent banner covers the page in every screenshot: accept it once, if one is obvious
+// A consent banner covers the page in every screenshot: dismiss it only inside a verified cookie/consent container
 const CONSENT = `(() => {
-  // any language: accept first, else reject (either clears the banner), else hide it
+  // any language: accept first, else reject (either clears the banner), else hide fixed cookie banners
   const accept = /^(accept|allow|agree|i agree|got it|ok|okay|accepter|tout accepter|j'accepte|autoriser|d'accord|akzeptieren|alle akzeptieren|zustimmen|einverstanden|aceptar|acepto|accetta|accetto|aceitar|accepteren|akkoord|godkänn|hyväksy)\\b/i
   const reject = /^(reject|decline|deny|refuser|tout refuser|ablehnen|alle ablehnen|rechazar|rifiuta|rejeitar|weigeren)\\b/i
-  const btns = [...document.querySelectorAll('button, a[role=button], [role=button], input[type=button], input[type=submit]')]
-    .filter((el) => el.getBoundingClientRect().width > 0)
+  const containerAttrRe = /cookie|consent|gdpr|onetrust|cookiebot|didomi|quantcast|privacy[-_ ]?banner/i
+  const bannerTextRe = /cookie|consent|gdpr|rgpd|privacy\\s+(policy|notice|settings|preferences)|datenschutz|confidentialit/i
+  const isConsentContainer = (el) => {
+    if (!el || el === document.body || el === document.documentElement || /^(MAIN|ARTICLE)$/.test(el.tagName)) return false
+    const isDialog = el.getAttribute('role') === 'dialog' || el.getAttribute('role') === 'alertdialog' || el.getAttribute('aria-modal') === 'true'
+    const r = el.getBoundingClientRect()
+    if (!isDialog && r.height >= innerHeight * 0.9 && r.width >= innerWidth * 0.9) return false
+    const attrText = [el.id || '', typeof el.className === 'string' ? el.className : '', el.getAttribute('aria-label') || ''].join(' ')
+    if (containerAttrRe.test(attrText)) return true
+    if (isDialog) {
+      const txt = (el.textContent || '').trim()
+      if (txt.length > 0 && txt.length < 4000 && bannerTextRe.test(txt)) return true
+    }
+    return false
+  }
+  const findConsentContainer = (el) => {
+    for (let cur = el.parentElement; cur && cur !== document.body && cur !== document.documentElement; cur = cur.parentElement) {
+      if (isConsentContainer(cur)) return cur
+    }
+    return null
+  }
+  const isSubmitOrFormControl = (el) => {
+    const tag = el.tagName
+    const type = (el.getAttribute('type') || '').toLowerCase()
+    if (tag === 'INPUT' && type === 'submit') return true
+    if (tag === 'BUTTON' && (type === 'submit' || (type === '' && !!el.closest('form')))) return true
+    return !!el.closest('form')
+  }
+  const btns = [...document.querySelectorAll('button, a[role=button], [role=button], input[type=button]')]
+    .filter((el) => {
+      const r = el.getBoundingClientRect()
+      if (r.width <= 0 || r.height <= 0) return false
+      const container = findConsentContainer(el)
+      if (!container) return false
+      if (isSubmitOrFormControl(el)) {
+        const form = el.closest('form')
+        if (!form || !container.contains(form)) return false
+      }
+      return true
+    })
     .map((el) => ({ el, t: (el.textContent || el.value || '').trim().replace(/\\s+/g, ' ') }))
-    .filter((b) => b.t.length <= 40)
+    .filter((b) => b.t.length > 0 && b.t.length <= 40)
   const b = btns.find((b) => accept.test(b.t)) || btns.find((b) => reject.test(b.t))
   if (b) { b.el.click(); return b.t }
   const banners = [...document.querySelectorAll('body *')].filter((el) => {
     const cs = getComputedStyle(el)
-    return (cs.position === 'fixed' || cs.position === 'sticky') && /cookie|consent|gdpr|rgpd|privacy|datenschutz|confidentialit/i.test(el.textContent || '') && el.getBoundingClientRect().height > 40 && el.getBoundingClientRect().top > 60
+    const r = el.getBoundingClientRect()
+    return (cs.position === 'fixed' || cs.position === 'sticky') && bannerTextRe.test(el.textContent || '') && r.height > 40 && r.height < innerHeight * 0.9 && r.top > 60
   })
   banners.forEach((el) => el.style.setProperty('display', 'none', 'important'))
   return banners.length ? 'hid a consent banner' : ''
@@ -296,7 +335,16 @@ async function hoverShots(send, out) {
     } catch {}
   }
   const statesPath = join(out, 'hover-states.json')
-  writeFileSync(statesPath, JSON.stringify(report, null, 2))
+  const statesDoc = {
+    url: report.url,
+    viewport: report.viewport,
+    hoverSummary: {
+      ...report.summary,
+      skippedItems: report.skipped,
+    },
+    hoverShots: report.hovered,
+  }
+  writeFileSync(statesPath, JSON.stringify(statesDoc, null, 2))
   const lines = report.hovered.map(
     (item) => `${join(out, item.restScreenshot)}\n${join(out, item.hoverScreenshot)}  "${item.text || item.selector}" · ${item.transition}${item.changed ? ` · changed: ${item.changedProps.join(', ') || 'revealed'}` : ''}`,
   )

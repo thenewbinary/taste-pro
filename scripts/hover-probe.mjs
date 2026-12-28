@@ -187,19 +187,33 @@ const HELPER_SCRIPT = `(() => {
     return base;
   };
 
-  const snapshotHiddenNeighbors = (el) => {
+  const snapshotHiddenCandidates = (el) => {
+    const seen = new Set();
     const hidden = [];
-    const scope = el.parentElement;
-    if (!scope || scope === document.body || scope === document.documentElement) return hidden;
-    const nodes = scope.querySelectorAll('*');
-    let checked = 0;
-    for (const node of nodes) {
-      if (checked >= 40) break;
-      if (node === el || el.contains(node)) continue;
-      checked++;
+    const consider = (node) => {
+      if (!node || node === el || node.nodeType !== 1 || seen.has(node)) return;
+      seen.add(node);
       const cs = getComputedStyle(node);
       const isHidden = cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) < 0.05;
       if (isHidden) hidden.push(node);
+    };
+    // 1. Target's own descendants (nested tooltips, badges, dropdown panels)
+    for (const node of el.querySelectorAll('*')) consider(node);
+    // 2. Sibling/parent-scoped nodes without any arbitrary count cap
+    const scope = el.parentElement;
+    if (scope && scope !== document.body && scope !== document.documentElement) {
+      for (const node of scope.querySelectorAll('*')) consider(node);
+    }
+    // 3. Elements referenced by aria-controls / aria-describedby (e.g. body-mounted tooltips/popovers)
+    for (const attr of ['aria-controls', 'aria-describedby']) {
+      const ids = (el.getAttribute(attr) || '').trim().split(/\s+/).filter(Boolean);
+      for (const id of ids) {
+        const ref = document.getElementById(id);
+        if (ref) {
+          consider(ref);
+          for (const desc of ref.querySelectorAll('*')) consider(desc);
+        }
+      }
     }
     return hidden;
   };
@@ -259,7 +273,7 @@ const HELPER_SCRIPT = `(() => {
     checkStaticSkip,
     isInFixedContainer,
     readStyles,
-    snapshotHiddenNeighbors,
+    snapshotHiddenCandidates,
     findHittablePoint,
   };
 })()`;
@@ -412,7 +426,7 @@ export async function probeWholePageHovers(send, opts = {}) {
         }
         const r = el.getBoundingClientRect();
         const cs = getComputedStyle(el);
-        window.__tasteHoverHiddenRef = u.snapshotHiddenNeighbors(el);
+        window.__tasteHoverHiddenRef = u.snapshotHiddenCandidates(el);
         return {
           hit,
           scrollY: Math.round(window.scrollY),
@@ -439,7 +453,7 @@ export async function probeWholePageHovers(send, opts = {}) {
             return { skip: { reason: hit.status, detail: hit.detail || hit.status }, rect: u.rectSummary(r) };
           }
           const cs = getComputedStyle(el);
-          window.__tasteHoverHiddenRef = u.snapshotHiddenNeighbors(el);
+          window.__tasteHoverHiddenRef = u.snapshotHiddenCandidates(el);
           return {
             hit,
             scrollY: Math.round(window.scrollY),

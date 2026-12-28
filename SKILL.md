@@ -16,7 +16,7 @@ Standard static extraction captures colors and typography, but misses how a site
 ├── inputs/
 │   ├── static/         # digest.json, digest.md, hover-states.json, desktop-1..N.png, phone-1..2.png, hover-*-{rest,hover}.png
 │   ├── video/          # scroll.mp4 (30fps bidirectional scroll: down + back up) + rea-video/ (VLM timeline, rhythm, moments, 1s tiles)
-│   └── telemetry/      # sections-map.json, dom-flow.json, dom-flow-summary.json, hover-telemetry.json, keyframes/sec-01..08.png
+│   └── telemetry/      # sections-map.json, dom-flow.json, dom-flow-summary.json, hover-telemetry.json, hover-summary.json, keyframes/sec-01..08.png
 ├── taste/<slug>/
 │   ├── index.html      # :root tokens + rules + 13-14 compact pieces incl. Hybrid Flow scrubber
 │   ├── canvas.js       # copied from <skill>/canvas/canvas.js, never edited
@@ -43,12 +43,12 @@ This produces:
 - `inputs/static/` (via `scripts/measure.mjs`):
   - `digest.json` & `digest.md` (computed typography, palette/ink shares, fills, borders, radii, shadows, transitions, animations, keyframes, and `:root` variables)
   - `desktop-1..N.png` (up to 8 viewport slices of 900px) and `phone-1..2.png` (390×844 mobile slices)
-  - `hover-states.json` plus `hover-<n>-rest.png` / `hover-<n>-hover.png` pairs for every hovered visible button, link, and button-like control across the whole page (scrolling into view without clicking or submitting), with explicit `summary` counts (`found`, `hovered`, `skipped`, `changedCount`, `revealedCount`, `skippedByReason`) and per-item `skipped` reasons (`hidden`, `zero-size`, `pointer-events-none`, `clipped`, `offscreen`, `occluded`, `detached`)
+  - `hover-states.json` (`{ url, viewport, hoverSummary, hoverShots }`) plus `hover-<n>-rest.png` / `hover-<n>-hover.png` pairs for every hovered visible button, link, and button-like control across the whole page (scrolling into view without clicking or submitting), with explicit `hoverSummary` counts (`found`, `hovered`, `skipped`, `changedCount`, `revealedCount`, `skippedByReason`) and per-item `skippedItems` reasons (`hidden`, `zero-size`, `pointer-events-none`, `clipped`, `offscreen`, `occluded`, `detached`)
 - `inputs/video/scroll.mp4`: 30 fps smooth bidirectional scroll capture from `y = 0` down to `maxScroll` and back up to `y = 0`
 - `inputs/telemetry/`:
   - `sections-map.json` (top-level `header`, `main > section`, `main > div`, `body > section`, and `footer` blocks `>= 40px` tall with `y`, `height`, `background`, `position`, and `role`)
-  - `dom-flow.json` & `dom-flow-summary.json` (detected libraries: `GSAP`, `ScrollTrigger`, `Lenis`, `Swiper`, `Webflow`; bidirectional checkpoints tagged with `direction: "down" | "up"`; `headerTimeline` with `y`, `h`, `pos`, `bg`, `radius`, `opacity`, `height`, `transform`, `visibility`, `visible`, and `rect`; structured `headerComparison` summarizing `down` vs `up` hide/reappear behavior and per-`scrollY` `height`/`transform`/`opacity`/`visibility`/`rect` diffs; and `stickyOrFixedElements` min/max `scrollRange`)
-  - `hover-telemetry.json` (run cleanly **after** scroll recording stops so it never disturbs `scroll.mp4`; probes every visible button, link, and button-like control across the whole page without clicking or submitting, recording rest -> hovered CSS/SVG styles, hover-revealed sibling/descendant elements, `summary` counts with no silent cap, and per-item `skipped` reasons)
+  - `dom-flow.json` & `dom-flow-summary.json` (detected libraries: `GSAP`, `ScrollTrigger`, `Lenis`, `Swiper`, `Webflow`; bidirectional checkpoints tagged with `direction: "down" | "up"`; `headerTimeline` with `y`, `h`, `pos`, `bg`, `radius`, `opacity`, `height`, `transform`, `visibility`, `visible`, and `rect`; structured `headerComparison` summarizing `down` vs `up` hide/reappear behavior and per-`scrollY` `height`/`transform`/`opacity`/`visibility`/`rect` diffs; `hoverSummary`; and `stickyOrFixedElements` min/max `scrollRange`)
+  - `hover-telemetry.json` & `hover-summary.json` (run cleanly **after** scroll recording stops so it never disturbs `scroll.mp4`; `hover-telemetry.json` stays a backwards-compatible top-level array of hovered controls with rest -> hovered CSS/SVG styles and hover-revealed descendant/sibling/ARIA-referenced elements with no arbitrary count cap, while `hover-summary.json` reports explicit `found`, `hovered`, `skipped`, `changedCount`, `revealedCount`, `skippedByReason`, and per-item `skippedItems` reasons — never clicking or submitting)
   - `keyframes/sec-01.png` .. `sec-08.png` (captured during the scroll-down pass)
 
 > **Always emulate `prefers-reduced-motion: no-preference`** during capture so OS accessibility settings never suppress site animations.
@@ -84,7 +84,7 @@ See `references/hybrid-authority.md` for full details. Never let video estimates
 | Section heights, `y` coords, gutters, columns | **DOM Telemetry (`sections-map.json`)** | Exact to `±1 px`; prevents cumulative drift |
 | Typography (`font-family`, weight, px, leading, tracking) | **Static Digest (`digest.json`)** | Exact computed font metrics |
 | Sticky / fixed pin `scrollY` windows & down-vs-up header behavior | **DOM Telemetry (`dom-flow-summary.json`)** | Exact `scrollY` pin ranges and `headerComparison` diffs (`hide-on-down-show-on-up`, height/transform/opacity/visibility/rect) |
-| Whole-page hover CSS/SVG endpoints & revealed menus | **Hover Telemetry (`hover-states.json` + `hover-telemetry.json`)** | Covers every visible control across the page with rest/hover styles, revealed elements, and explicit `found`/`hovered`/`skipped` counts |
+| Whole-page hover CSS/SVG endpoints & revealed menus | **Hover Telemetry (`hover-states.json`, `hover-telemetry.json`, `hover-summary.json`)** | Covers every visible control across the page with rest/hover styles, revealed elements, and explicit `found`/`hovered`/`skipped` counts |
 | Video/WebGL/Canvas/3D playback & light/beam effects | **Full `/rea-video` (`timeline.md` + `tiles-1s`)** | DOM only sees `<video>`/`<canvas>` bounding boxes |
 | Visual composition, media L/R order, sticker & emblem placement | **Full `/rea-video` + Original Slices** | Prevents swapped galleries, colliding labels, or solid SVG fills |
 | Pacing, curve shape, and section handoff feel | **Full `/rea-video` (`rhythm.md` + `moments.md`)** | Captures human-perceived cadence across scroll |
