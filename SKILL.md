@@ -1,6 +1,6 @@
 ---
 name: taste-pro
-description: 'Hybrid visual + behavioral design-system extraction for websites: fuses live Chrome computed styles, full VLM scroll-video decomposition (/rea-video --vlm), and 23-checkpoint live DOM/scroll telemetry into one zero-overlap interactive Taste Canvas and high-fidelity implementation. Use when extracting a website design system with full scroll choreography, animations, pins, and hover mechanics, or when building faithful clones or adapted interfaces from a live URL.'
+description: 'Hybrid visual + behavioral design-system extraction for websites: fuses live Chrome computed styles, full VLM scroll-video decomposition (/rea-video --vlm), and 23-checkpoint live DOM/scroll telemetry into one interactive Taste Canvas and high-fidelity implementation. Use when extracting a website design system with full scroll choreography, animations, pins, and hover mechanics, or when building faithful clones or adapted interfaces from a live URL.'
 ---
 
 # Taste Pro (`/taste-pro`)
@@ -9,7 +9,7 @@ description: 'Hybrid visual + behavioral design-system extraction for websites: 
 
 Standard static extraction captures colors and typography, but misses how a site *moves* (scroll pins, SVG path draws, header morphs, video/3D beats). Video-only extraction captures pacing and visual composition, but drifts on pixel geometry and exact CSS/SVG hover endpoints. Live DOM telemetry alone captures exact pixel math, but misses non-DOM motion (video/WebGL/canvas/3D) and visual composition mistakes (like swapped media or missing `fill="none"`).
 
-**`/taste-pro` runs all three together** with a strict authority rule — achieving **59/59 (100%) first-shot accuracy** across geometry, typography, interactions, and zero-overlap canvases in 3-site benchmarks (vs. 17/59 baseline, 23/59 video-only, and 47/59 DOM-only).
+**`/taste-pro` runs all three together** with a strict authority rule.
 
 ```
 <out>/
