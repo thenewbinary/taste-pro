@@ -255,23 +255,51 @@ function digestMarkdown(d) {
   ].join('\n')
 }
 
-// A consent banner covers the page in every screenshot: dismiss it only inside a verified cookie/consent container
+// A consent banner covers the page in every screenshot: dismiss it only inside a verified cookie/CMP container
 const CONSENT = `(() => {
-  // any language: accept first, else reject (either clears the banner), else hide fixed cookie banners
-  const accept = /^(accept|allow|agree|i agree|got it|ok|okay|accepter|tout accepter|j'accepte|autoriser|d'accord|akzeptieren|alle akzeptieren|zustimmen|einverstanden|aceptar|acepto|accetta|accetto|aceitar|accepteren|akkoord|godkänn|hyväksy)\\b/i
-  const reject = /^(reject|decline|deny|refuser|tout refuser|ablehnen|alle ablehnen|rechazar|rifiuta|rejeitar|weigeren)\\b/i
-  const containerAttrRe = /cookie|consent|gdpr|onetrust|cookiebot|didomi|quantcast|privacy[-_ ]?banner/i
-  const bannerTextRe = /cookie|consent|gdpr|rgpd|privacy\\s+(policy|notice|settings|preferences)|datenschutz|confidentialit/i
+  // Exact/anchored cookie-consent actions only (never prefix-match "Accept offer", "Subscribe", etc.)
+  const accept = /^(accept|accept all|accept cookies|accept all cookies|allow|allow all|allow cookies|allow all cookies|i accept|i agree|agree|agree to all|got it|ok|okay|accepter|tout accepter|accepter tout|j'accepte|autoriser|autoriser tout|d'accord|akzeptieren|alle akzeptieren|zustimmen|einverstanden|aceptar|aceptar todo|aceptar todas|acepto|accetta|accetta tutto|accetto|aceitar|aceitar tudo|accepteren|alles accepteren|akkoord|godkänn|godkänn alla|hyväksy|hyväksy kaikki)[!.]?$/i
+  const reject = /^(reject|reject all|reject cookies|reject all cookies|decline|decline all|deny|deny all|essential only|only essential|necessary only|refuser|tout refuser|ablehnen|alle ablehnen|rechazar|rechazar todo|rifiuta|rifiuta tutto|rejeitar|weigeren)[!.]?$/i
+  const containerAttrRe = /\\b(cookies?|onetrust|cookiebot|didomi|quantcast|usercentrics|trustarc|termly|osano|iubenda|gdpr|rgpd|ccpa)\\b|cookie[-_ ]?(banner|consent|notice|bar|modal|dialog)|consent[-_ ]?(banner|modal|dialog|bar)|privacy[-_ ]?banner/i
+  const cookieTextRe = /\\b(cookies?|onetrust|cookiebot|didomi|quantcast|usercentrics|trustarc|termly|osano|iubenda|gdpr|rgpd|ccpa|cookie\\s+settings|cookie\\s+preferences|cookie\\s+policy)\\b/i
+  const formInputSel = 'form, input[type="email"], input[type="text"], input[type="tel"], input[type="password"]'
+  const visibleNonLinkText = (root) => {
+    const parts = []
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+    let node
+    while ((node = walker.nextNode())) {
+      const txt = (node.textContent || '').trim()
+      if (!txt) continue
+      let skip = false
+      for (let cur = node.parentElement; cur && cur !== root.parentElement; cur = cur.parentElement) {
+        if (cur.tagName === 'A') { skip = true; break }
+        const cs = getComputedStyle(cur)
+        if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) === 0) { skip = true; break }
+      }
+      if (!skip) parts.push(txt)
+    }
+    return parts.join(' ').replace(/\\s+/g, ' ').trim()
+  }
+  const hasCookieContainerAttrs = (el) => {
+    const dataAttrs = [...el.attributes]
+      .filter((a) => a.name.startsWith('data-'))
+      .map((a) => a.name + '=' + a.value)
+      .join(' ')
+    const attrText = [el.id || '', typeof el.className === 'string' ? el.className : '', el.getAttribute('aria-label') || '', dataAttrs].join(' ')
+    return containerAttrRe.test(attrText)
+  }
   const isConsentContainer = (el) => {
-    if (!el || el === document.body || el === document.documentElement || /^(MAIN|ARTICLE)$/.test(el.tagName)) return false
+    if (!el || el === document.body || el === document.documentElement || /^(MAIN|ARTICLE|HEADER|FOOTER)$/.test(el.tagName)) return false
+    if (el.querySelector(formInputSel)) return false
     const isDialog = el.getAttribute('role') === 'dialog' || el.getAttribute('role') === 'alertdialog' || el.getAttribute('aria-modal') === 'true'
     const r = el.getBoundingClientRect()
     if (!isDialog && r.height >= innerHeight * 0.9 && r.width >= innerWidth * 0.9) return false
-    const attrText = [el.id || '', typeof el.className === 'string' ? el.className : '', el.getAttribute('aria-label') || ''].join(' ')
-    if (containerAttrRe.test(attrText)) return true
-    if (isDialog) {
-      const txt = (el.textContent || '').trim()
-      if (txt.length > 0 && txt.length < 4000 && bannerTextRe.test(txt)) return true
+    if (hasCookieContainerAttrs(el)) return true
+    const txt = visibleNonLinkText(el)
+    if (txt.length > 0 && txt.length < 4000 && cookieTextRe.test(txt)) {
+      if (isDialog) return true
+      const cs = getComputedStyle(el)
+      if ((cs.position === 'fixed' || cs.position === 'sticky') && r.height > 40 && r.height < innerHeight * 0.9) return true
     }
     return false
   }
@@ -281,23 +309,19 @@ const CONSENT = `(() => {
     }
     return null
   }
-  const isSubmitOrFormControl = (el) => {
-    const tag = el.tagName
+  const isFormAssociated = (el) => {
     const type = (el.getAttribute('type') || '').toLowerCase()
-    if (tag === 'INPUT' && type === 'submit') return true
-    if (tag === 'BUTTON' && (type === 'submit' || (type === '' && !!el.closest('form')))) return true
-    return !!el.closest('form')
+    if (type === 'submit' || type === 'reset') return true
+    if (el.form || el.closest('form')) return true
+    return false
   }
   const btns = [...document.querySelectorAll('button, a[role=button], [role=button], input[type=button]')]
     .filter((el) => {
       const r = el.getBoundingClientRect()
       if (r.width <= 0 || r.height <= 0) return false
+      if (isFormAssociated(el)) return false
       const container = findConsentContainer(el)
       if (!container) return false
-      if (isSubmitOrFormControl(el)) {
-        const form = el.closest('form')
-        if (!form || !container.contains(form)) return false
-      }
       return true
     })
     .map((el) => ({ el, t: (el.textContent || el.value || '').trim().replace(/\\s+/g, ' ') }))
@@ -305,9 +329,11 @@ const CONSENT = `(() => {
   const b = btns.find((b) => accept.test(b.t)) || btns.find((b) => reject.test(b.t))
   if (b) { b.el.click(); return b.t }
   const banners = [...document.querySelectorAll('body *')].filter((el) => {
+    if (el.querySelector(formInputSel)) return false
     const cs = getComputedStyle(el)
     const r = el.getBoundingClientRect()
-    return (cs.position === 'fixed' || cs.position === 'sticky') && bannerTextRe.test(el.textContent || '') && r.height > 40 && r.height < innerHeight * 0.9 && r.top > 60
+    if (!((cs.position === 'fixed' || cs.position === 'sticky') && r.height > 40 && r.height < innerHeight * 0.9 && r.top > 60)) return false
+    return hasCookieContainerAttrs(el) || cookieTextRe.test(visibleNonLinkText(el))
   })
   banners.forEach((el) => el.style.setProperty('display', 'none', 'important'))
   return banners.length ? 'hid a consent banner' : ''
