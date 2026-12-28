@@ -1,6 +1,6 @@
 ---
 name: taste-pro
-description: 'Hybrid visual + behavioral design-system extraction for websites: fuses live Chrome computed styles, full VLM scroll-video decomposition (/rea-video --vlm), and 23-checkpoint live DOM/scroll telemetry into one interactive Taste Canvas and high-fidelity implementation. Use when extracting a website design system with full scroll choreography, animations, pins, and hover mechanics, or when building faithful clones or adapted interfaces from a live URL.'
+description: 'Hybrid visual + behavioral design-system extraction for websites: fuses live Chrome computed styles, whole-page hover probing, full VLM bidirectional scroll-video decomposition (/rea-video --vlm), and bidirectional live DOM/scroll telemetry into one interactive Taste Canvas and high-fidelity implementation. Use when extracting a website design system with full scroll choreography, animations, pins, directional header behavior, and hover mechanics, or when building faithful clones or adapted interfaces from a live URL.'
 ---
 
 # Taste Pro (`/taste-pro`)
@@ -14,9 +14,9 @@ Standard static extraction captures colors and typography, but misses how a site
 ```
 <out>/
 ├── inputs/
-│   ├── static/         # digest.json, hover-states.json, source.png, slice-2..5.png, mobile.png
-│   ├── video/          # scroll.mp4 (30fps human-speed scroll) + rea-video/ (VLM timeline, rhythm, moments, 1s tiles)
-│   └── telemetry/      # sections-map.json, dom-flow.json, dom-flow-summary.json, hover-telemetry.json, keyframes/
+│   ├── static/         # digest.json, digest.md, hover-states.json, desktop-1..N.png, phone-1..2.png, hover-*-{rest,hover}.png
+│   ├── video/          # scroll.mp4 (30fps bidirectional scroll: down + back up) + rea-video/ (VLM timeline, rhythm, moments, 1s tiles)
+│   └── telemetry/      # sections-map.json, dom-flow.json, dom-flow-summary.json, hover-telemetry.json, keyframes/sec-01..08.png
 ├── taste/<slug>/
 │   ├── index.html      # :root tokens + rules + 13-14 compact pieces incl. Hybrid Flow scrubber
 │   ├── canvas.js       # copied from <skill>/canvas/canvas.js, never edited
@@ -30,7 +30,7 @@ Prerequisites: Node 18+, Chromium/Chrome (local visible window via CDP — never
 
 ## Stage 1 — Single-Session Hybrid Capture
 
-Run the unified capture script to collect static tokens, record a smooth 30 fps human-speed full-page scroll (`scroll.mp4`), and sample 23+ live DOM/scroll/hover/pin checkpoints in **one Chrome CDP pass**:
+Run the unified capture script to collect static tokens and whole-page hover screenshots, record a smooth 30 fps bidirectional scroll (`scroll.mp4`: top to bottom, brief hold, then back up to top) with matched down/up DOM telemetry checkpoints, and run a clean post-scroll whole-page hover probe in **one Chrome CDP pass**:
 
 ```bash
 node <skill-dir>/scripts/capture-hybrid.mjs "<url>" "<out-dir>" \
@@ -40,13 +40,16 @@ node <skill-dir>/scripts/capture-hybrid.mjs "<url>" "<out-dir>" \
 ```
 
 This produces:
-- `inputs/static/`: `digest.json`, `hover-states.json`, `source.png`, `slice-2..5.png`, `mobile.png` (via `scripts/measure.mjs`)
-- `inputs/video/scroll.mp4`: 30 fps smooth scroll capture from `y = 0` to `scrollHeight`
+- `inputs/static/` (via `scripts/measure.mjs`):
+  - `digest.json` & `digest.md` (computed typography, palette/ink shares, fills, borders, radii, shadows, transitions, animations, keyframes, and `:root` variables)
+  - `desktop-1..N.png` (up to 8 viewport slices of 900px) and `phone-1..2.png` (390×844 mobile slices)
+  - `hover-states.json` plus `hover-<n>-rest.png` / `hover-<n>-hover.png` pairs for every hovered visible button, link, and button-like control across the whole page (scrolling into view without clicking or submitting), with explicit `summary` counts (`found`, `hovered`, `skipped`, `changedCount`, `revealedCount`, `skippedByReason`) and per-item `skipped` reasons (`hidden`, `zero-size`, `pointer-events-none`, `clipped`, `offscreen`, `occluded`, `detached`)
+- `inputs/video/scroll.mp4`: 30 fps smooth bidirectional scroll capture from `y = 0` down to `maxScroll` and back up to `y = 0`
 - `inputs/telemetry/`:
-  - `sections-map.json` (every top-level section's exact `y`, `height`, `background`, `layout`, and role)
-  - `dom-flow.json` & `dom-flow-summary.json` (detected animation engines: GSAP/ScrollTrigger/Lenis/Swiper/Webflow; header timeline; sticky/fixed pin `scrollY` ranges; top animated elements with `transform`, `opacity`, `color`, `stroke-dashoffset` samples)
-  - `hover-telemetry.json` (rest -> hovered CSS & SVG deltas on primary nav, CTA, and mid-page cards)
-  - `keyframes/sec-01.png` .. `sec-08.png`
+  - `sections-map.json` (top-level `header`, `main > section`, `main > div`, `body > section`, and `footer` blocks `>= 40px` tall with `y`, `height`, `background`, `position`, and `role`)
+  - `dom-flow.json` & `dom-flow-summary.json` (detected libraries: `GSAP`, `ScrollTrigger`, `Lenis`, `Swiper`, `Webflow`; bidirectional checkpoints tagged with `direction: "down" | "up"`; `headerTimeline` with `y`, `h`, `pos`, `bg`, `radius`, `opacity`, `height`, `transform`, `visibility`, `visible`, and `rect`; structured `headerComparison` summarizing `down` vs `up` hide/reappear behavior and per-`scrollY` `height`/`transform`/`opacity`/`visibility`/`rect` diffs; and `stickyOrFixedElements` min/max `scrollRange`)
+  - `hover-telemetry.json` (run cleanly **after** scroll recording stops so it never disturbs `scroll.mp4`; probes every visible button, link, and button-like control across the whole page without clicking or submitting, recording rest -> hovered CSS/SVG styles, hover-revealed sibling/descendant elements, `summary` counts with no silent cap, and per-item `skipped` reasons)
+  - `keyframes/sec-01.png` .. `sec-08.png` (captured during the scroll-down pass)
 
 > **Always emulate `prefers-reduced-motion: no-preference`** during capture so OS accessibility settings never suppress site animations.
 
@@ -80,8 +83,8 @@ See `references/hybrid-authority.md` for full details. Never let video estimates
 | :--- | :--- | :--- |
 | Section heights, `y` coords, gutters, columns | **DOM Telemetry (`sections-map.json`)** | Exact to `±1 px`; prevents cumulative drift |
 | Typography (`font-family`, weight, px, leading, tracking) | **Static Digest (`digest.json`)** | Exact computed font metrics |
-| Sticky / fixed pin `scrollY` windows & trigger thresholds | **DOM Telemetry (`dom-flow-summary.json`)** | Exact `scrollY` start/end pixels |
-| Hover & click CSS/SVG endpoints (`stroke-width`, `dashoffset`, `scale`, `rgb`) | **Hover Telemetry (`hover-states.json` + `hover-telemetry.json`)** | Video cannot read `0.001→0` dashoffsets or `scale(10)` fills |
+| Sticky / fixed pin `scrollY` windows & down-vs-up header behavior | **DOM Telemetry (`dom-flow-summary.json`)** | Exact `scrollY` pin ranges and `headerComparison` diffs (`hide-on-down-show-on-up`, height/transform/opacity/visibility/rect) |
+| Whole-page hover CSS/SVG endpoints & revealed menus | **Hover Telemetry (`hover-states.json` + `hover-telemetry.json`)** | Covers every visible control across the page with rest/hover styles, revealed elements, and explicit `found`/`hovered`/`skipped` counts |
 | Video/WebGL/Canvas/3D playback & light/beam effects | **Full `/rea-video` (`timeline.md` + `tiles-1s`)** | DOM only sees `<video>`/`<canvas>` bounding boxes |
 | Visual composition, media L/R order, sticker & emblem placement | **Full `/rea-video` + Original Slices** | Prevents swapped galleries, colliding labels, or solid SVG fills |
 | Pacing, curve shape, and section handoff feel | **Full `/rea-video` (`rhythm.md` + `moments.md`)** | Captures human-perceived cadence across scroll |

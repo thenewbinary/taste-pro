@@ -12,8 +12,9 @@
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { dirname, extname, join, resolve } from 'node:path'
+import { basename, dirname, extname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { probeWholePageHovers } from './hover-probe.mjs'
 
 // Any Chromium works: CHROME_PATH, then the usual installs on macOS, Linux and Windows, then
 // the copies Playwright and Puppeteer download.
@@ -44,7 +45,7 @@ async function withPage(fn) {
   const chrome = findChrome()
   if (!chrome) throw new Error('No Chrome, Chromium, Edge or Brave found. Install one, or set CHROME_PATH to its binary.')
   const profile = mkdtempSync(join(tmpdir(), 'taste-'))
-  const browser = spawn(chrome, ['--headless=new', `--user-data-dir=${profile}`, '--remote-debugging-pipe', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--hide-scrollbars', '--mute-audio', 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] })
+  const browser = spawn(chrome, ['--headless=new', `--user-data-dir=${profile}`, '--remote-debugging-pipe', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--hide-scrollbars', '--mute-audio', '--blink-settings=primaryPointerType=4,primaryHoverType=2,availablePointerTypes=4,availableHoverTypes=2', 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] })
   const input = browser.stdio[3]
   const output = browser.stdio[4]
   const pending = new Map()
@@ -91,8 +92,19 @@ async function withPage(fn) {
     await send('Runtime.enable')
     return await fn(send, events, errors)
   } finally {
-    browser.kill()
-    await new Promise((r) => setTimeout(r, 300))
+    if (browser.exitCode === null) {
+      const exited = new Promise((r) => browser.once('exit', r))
+      try {
+        browser.kill('SIGTERM')
+      } catch {}
+      await Promise.race([exited, new Promise((r) => setTimeout(r, 3000))])
+      if (browser.exitCode === null) {
+        try {
+          browser.kill('SIGKILL')
+        } catch {}
+        await Promise.race([exited, new Promise((r) => setTimeout(r, 1000))])
+      }
+    }
     try {
       rmSync(profile, { recursive: true, force: true })
     } catch {}
@@ -114,8 +126,8 @@ async function evaluate(send, expression) {
   return r.result.value
 }
 
-async function screenshot(send, file, clip, scale = 1) {
-  const r = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: !!clip, ...(clip ? { clip: { ...clip, scale } } : {}) })
+async function screenshot(send, file, clip, scale = 1, beyondViewport = !!clip) {
+  const r = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: beyondViewport, ...(clip ? { clip: { ...clip, scale } } : {}) })
   writeFileSync(file, Buffer.from(r.data, 'base64'))
 }
 
@@ -262,37 +274,33 @@ const CONSENT = `(() => {
   return banners.length ? 'hid a consent banner' : ''
 })()`
 
-// The first screen's actions, at rest and hovered: states the digest can only list
+// Every visible button, link, and button-like control across the whole page, at rest and hovered
 async function hoverShots(send, out) {
-  await evaluate(send, 'scrollTo(0, 0)')
-  await sleep(300)
-  const targets = await evaluate(send, `(() => {
-    const seen = new Set(), out = []
-    const vis = (el) => { const r = el.getBoundingClientRect(), cs = getComputedStyle(el); return r.width > 16 && r.height > 12 && r.width < 600 && r.top >= 0 && r.bottom <= innerHeight && cs.visibility !== 'hidden' && +cs.opacity > 0 }
-    const filled = (el) => { const cs = getComputedStyle(el); return !/rgba\\(0, 0, 0, 0\\)|transparent/.test(cs.backgroundColor) || parseFloat(cs.borderTopWidth) > 0 }
-    const all = [...document.querySelectorAll('a[href], button')].filter(vis)
-    const pick = (list, n) => { for (const el of list) { if (out.length >= 4 || n <= 0) break; const k = el.textContent.trim().slice(0, 30); if (!k || seen.has(k)) continue; seen.add(k); n--; const r = el.getBoundingClientRect(), cs = getComputedStyle(el)
-      out.push({ x: r.x, y: r.y, w: r.width, h: r.height, label: k, transition: cs.transitionDuration === '0s' ? 'no transition' : cs.transitionProperty.slice(0, 50) + ' ' + cs.transitionDuration.split(',')[0] + ' ' + cs.transitionTimingFunction.split(/,(?![^(]*\\))/)[0] }) } }
-    pick(all.filter(filled), 2)
-    pick(all.filter((el) => !filled(el)), 2)
-    return out
-  })()`)
-  const lines = []
-  for (const [i, t] of targets.entries()) {
-    const pad = 24
-    const clip = { x: Math.max(0, t.x - pad), y: Math.max(0, t.y - pad), width: t.w + pad * 2, height: t.h + pad * 2 }
-    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 })
-    await sleep(500)
-    const before = join(out, `hover-${i + 1}-rest.png`)
-    await screenshot(send, before, clip, 2)
-    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: t.x + t.w / 2, y: t.y + t.h / 2 })
-    await sleep(700)
-    const after = join(out, `hover-${i + 1}-hover.png`)
-    await screenshot(send, after, clip, 2)
-    lines.push(`${before}\n${after}  "${t.label}" · ${t.transition}`)
+  const restFiles = new Map()
+  const report = await probeWholePageHovers(send, {
+    minHoverWaitMs: 120,
+    maxWaitMs: 350,
+    clipPad: 24,
+    onCapture: async ({ hoverOrder, clip, phase }) => {
+      const file = join(out, `hover-${hoverOrder}-${phase}.png`)
+      await screenshot(send, file, clip, 2, false)
+      if (phase === 'rest') restFiles.set(hoverOrder, file)
+      else restFiles.delete(hoverOrder)
+      return basename(file)
+    },
+  })
+  // Clean up any orphaned rest screenshot if an element detached mid-hover
+  for (const orphan of restFiles.values()) {
+    try {
+      rmSync(orphan, { force: true })
+    } catch {}
   }
-  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 })
-  return lines
+  const statesPath = join(out, 'hover-states.json')
+  writeFileSync(statesPath, JSON.stringify(report, null, 2))
+  const lines = report.hovered.map(
+    (item) => `${join(out, item.restScreenshot)}\n${join(out, item.hoverScreenshot)}  "${item.text || item.selector}" · ${item.transition}${item.changed ? ` · changed: ${item.changedProps.join(', ') || 'revealed'}` : ''}`,
+  )
+  return { report, lines, statesPath }
 }
 
 // Runs code against an image decoded in the page; code sees img, and returns a value
@@ -377,7 +385,7 @@ async function site(url, out) {
       await screenshot(send, f, { x: 0, y: i * 900, width: 1440, height: Math.min(900, height - i * 900) })
       files.push(f)
     }
-    const hovers = await hoverShots(send, out)
+    const { report: hoverReport, lines: hovers, statesPath } = await hoverShots(send, out)
     const digest = await evaluate(send, DIGEST)
     writeFileSync(join(out, 'digest.json'), JSON.stringify(digest, null, 2))
     const md = digestMarkdown(digest)
@@ -394,6 +402,10 @@ async function site(url, out) {
     }
     console.log(md)
     if (consent) console.log(`\nClicked "${consent}" on a consent banner before capturing.`)
+    const { found, hovered: hoveredCount, skipped: skippedCount, skippedByReason } = hoverReport.summary
+    const skipBreakdown = Object.entries(skippedByReason).map(([k, v]) => `${k}=${v}`).join(', ')
+    console.log(`\nHover probe: found=${found}, hovered=${hoveredCount}, skipped=${skippedCount}${skipBreakdown ? ` (${skipBreakdown})` : ''}`)
+    console.log(`Hover states: ${statesPath}`)
     if (hovers.length) console.log('\nHover, before and after (element · its transition):\n' + hovers.join('\n'))
     console.log(`\nScreens (${height}px desktop page; ${slices} slices of 900px${height > slices * 900 ? ', rest not captured' : ''}):\n` + files.join('\n'))
     console.log(`Digest: ${join(out, 'digest.json')}`)

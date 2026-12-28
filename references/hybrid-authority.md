@@ -7,8 +7,8 @@ When `/rea-video --vlm` observations and live DOM telemetry describe the same se
 1. **Numbers belong to DOM Telemetry (`inputs/static/digest.json`, `inputs/telemetry/*.json`):**
    - Exact section `y` offsets, heights, grid columns, and container widths (`±1 px`).
    - Exact computed typography (`font-family`, `font-weight`, `font-size`, `line-height`, `letter-spacing`).
-   - Exact sticky/fixed pin `scrollY` start and end windows, and header morph trigger `scrollY`.
-   - Exact hover/active CSS & SVG endpoints (`stroke-width`, `stroke-dashoffset`, `transform: scale(...)`, `rgb(...)`, `opacity`).
+   - Exact sticky/fixed pin `scrollY` start and end windows, bidirectional `down` vs `up` header timeline, and structured `headerComparison` diffs (hide-on-scroll-down / reappear-on-scroll-up, `height`, `transform`, `opacity`, `visibility`, `rect`).
+   - Exact whole-page rest-vs-hovered CSS & SVG endpoints (`color`, `bg`, `border`, `boxShadow`, `transform`, `opacity`, `stroke`, `stroke-width`, `stroke-dashoffset`), hover-revealed elements, and explicit `found`/`hovered`/`skipped` counts with per-item skip reasons (`inputs/static/hover-states.json`, `inputs/telemetry/hover-telemetry.json`).
    - Exact detected runtime engines (`GSAP`, `ScrollTrigger`, `Lenis`, `Swiper`, `Webflow`).
 
 2. **Visual composition & non-DOM motion belong to `/rea-video --vlm` (`inputs/video/rea-video/`):**
@@ -41,5 +41,5 @@ When `/rea-video --vlm` observations and live DOM telemetry describe the same se
 - [ ] `0` console errors, `0` uncaught exceptions, `0` HTTP `>= 400` responses (including `<link rel="icon" href="data:,">`).
 - [ ] All declared `@font-face` rules resolve and load cleanly.
 - [ ] `0` pairwise piece overlaps on the Taste Canvas at `Fit`.
-- [ ] Emulated `prefers-reduced-motion: no-preference` during QA; pointer hovers, disclosures/accordions/FAQs, sticky pins, and scroll-linked SVG/transform animations exercised via real CDP input events.
+- [ ] Emulated `prefers-reduced-motion: no-preference` during QA; bidirectional scroll (`down` and `up` header/pin behavior) and whole-page pointer hovers (with explicit `found = hovered + skipped` accounting and zero unintended clicks/submits) exercised via real CDP input events.
 - [ ] `<480 KB` side-by-side contact sheet (`Original | Build` at `0/25/50/75/100%`) directly visually inspected.
